@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+dist/
+web-build/
+
+# Environment and Secrets
+.env
+*.pem
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Expo
+.expo/
+expo-env.d.ts
+
+# Native folders (generated)
+ios/
+android/
+
+# Metro
+.metro-health-check*
+
+# Logs and Debug
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Prisma
+backend/prisma/dev.db
+
+# Other
+coverage/
+*.tsbuildinfo
+.env*.local

@@ -1,0 +1,208 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  DEALER
+  PLAYER
+}
+
+enum SessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum TransactionType {
+  BUYIN
+  ADDON
+  CASHOUT
+  RAKE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  PIX
+  CARD
+}
+
+model Club {
+  id          String    @id @default(uuid())
+  name        String
+  address     Json?
+  config      Json?     // rake settings, timezone, etc.
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  users       User[]
+  players     Player[]
+  tables      Table[]
+  payments    Payment[]
+
+  @@map("clubs")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  clubId       String
+  name         String
+  email        String    @unique
+  phone        String?
+  passwordHash String
+  role         Role      @default(DEALER)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  club         Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Player {
+  id           String    @id @default(uuid())
+  clubId       String
+  name         String
+  email        String?
+  phone        String?
+  taxId        String?   // CPF - stored encrypted in practice
+  deposit      Decimal   @default(0) @db.Decimal(12, 2)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  club         Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  kycInfo      KycInfo?
+  payments     Payment[]
+
+  @@map("players")
+}
+
+model Table {
+  id           String    @id @default(uuid())
+  clubId       String
+  name         String
+  smallBlind   Int
+  bigBlind     Int
+  rakePercent  Decimal   @db.Decimal(5, 2)
+  maxPlayers   Int       @default(9)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  club         Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  sessions     Session[]
+
+  @@map("tables")
+}
+
+model Session {
+  id           String        @id @default(uuid())
+  tableId      String
+  startTime    DateTime      @default(now())
+  endTime      DateTime?
+  status       SessionStatus @default(OPEN)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  table        Table         @relation(fields: [tableId], references: [id])
+  transactions Transaction[]
+  rakePot      RakePot?
+
+  @@map("sessions")
+}
+
+model Transaction {
+  id           String          @id @default(uuid())
+  sessionId    String
+  playerId     String
+  type         TransactionType
+  amount       Decimal         @db.Decimal(12, 2)
+  notes        String?
+  idempotencyKey String?       @unique
+  createdAt    DateTime        @default(now())
+
+  session      Session         @relation(fields: [sessionId], references: [id])
+  player       Player          @relation(fields: [playerId], references: [id])
+
+  @@map("transactions")
+}
+
+model RakePot {
+  id           String    @id @default(uuid())
+  sessionId    String    @unique
+  totalRake    Decimal   @db.Decimal(12, 2) @default(0)
+  distributed  Json?     // how rake was split
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  session      Session   @relation(fields: [sessionId], references: [id])
+
+  @@map("rake_pots")
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  clubId           String
+  playerId         String?
+  externalId       String        @unique // AbacatePay billing ID
+  ourReference     String?       // Our internal reference (e.g. session ID)
+  amount           Decimal       @db.Decimal(12, 2)
+  method           PaymentMethod @default(PIX)
+  status           PaymentStatus @default(PENDING)
+  paymentUrl       String?
+  webhookProcessed Boolean       @default(false)
+  metadata         Json?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  club             Club          @relation(fields: [clubId], references: [id])
+  player           Player?       @relation(fields: [playerId], references: [id])
+
+  @@map("payments")
+}
+
+model KycInfo {
+  id           String    @id @default(uuid())
+  playerId     String    @unique
+  docType      String?   // CPF, RG, etc.
+  docNumber    String?
+  address      String?
+  verified     Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  player       Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@map("kyc_info")
+}
+
+model AuditLog {
+  id           String    @id @default(uuid())
+  userId       String?
+  action       String
+  details      Json?
+  ipAddress    String?
+  createdAt    DateTime  @default(now())
+
+  user         User?     @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
